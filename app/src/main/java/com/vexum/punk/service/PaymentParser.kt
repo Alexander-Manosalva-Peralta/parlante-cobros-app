@@ -48,7 +48,7 @@ object PaymentParser {
         val appSource = AppSource.fromPackageOrText(packageName, fullContent)
 
         // Verificamos si es una notificación legítima de cobro/ingreso
-        val isPaymentReceived = isIncomingPayment(fullContent, packageName)
+        val isPaymentReceived = isIncomingPayment(fullContent)
         if (!isPaymentReceived) return null
 
         // 2. Extraer el monto
@@ -69,17 +69,22 @@ object PaymentParser {
         )
     }
 
-    private fun isIncomingPayment(content: String, pkg: String): Boolean {
+    private fun isIncomingPayment(content: String): Boolean {
         val lower = content.lowercase(java.util.Locale.ROOT)
-        val isYapeApp = pkg.contains("yape") || pkg.contains("innovacxion") || lower.contains("yape")
 
-        // 1. Filtro estricto contra promociones, campañas, sorteos y marketing (ej: 'Gana 50 soles con Yape Hijos')
-        // Usamos límites de palabras y frases específicas para no bloquear notas cotidianas de clientes (ej. 'compra', 'recarga')
+        // 1. Filtro estricto contra promociones, campañas, seguros, sorteos y marketing
+        // (ej: 'Te yapeamos 20 soles. Solo compra tu seguro...', 'Promoción de 20 soles de Yape...')
         val promoPatterns = listOf(
+            Regex("""\b(promoci[oó]n|promociones|promo|promos)\b""", RegexOption.IGNORE_CASE),
+            Regex("""\b(te\s+yapeamos|yapeamos)\b""", RegexOption.IGNORE_CASE),
+            Regex("""\b(seguro|seguros|protecci[oó]n\s+de\s+tarjetas|proteccion\s+de\s+tarjetas|evita\s+que\s+te\s+roben|asegura\s+tu|p[oó]liza|poliza)\b""", RegexOption.IGNORE_CASE),
+            Regex("""\b(solo\s+compra|compra\s+tu\s+seguro|contrata|af[ií]liate|afiliate|suscr[ií]bete|suscribete)\b""", RegexOption.IGNORE_CASE),
+            Regex("""\b(descuento|descuentos|cup[oó]n|cupon|cupones|cashback|reembolso|devoluci[oó]n|devolucion)\b""", RegexOption.IGNORE_CASE),
+            Regex("""\b(aprovecha|oferta|ofertas|exclusivo|exclusiva|beneficio|beneficios|canjea)\b""", RegexOption.IGNORE_CASE),
             Regex("""\b(gana|ganar|ganaste)\b""", RegexOption.IGNORE_CASE),
             Regex("""\b(sorteo|sorteos|premio|premios)\b""", RegexOption.IGNORE_CASE),
             Regex("""\b(yape\s*hijos|yapehijos)\b""", RegexOption.IGNORE_CASE),
-            Regex("""\b(préstamo|prestamo|crédito|credito)\b""", RegexOption.IGNORE_CASE),
+            Regex("""\b(pr[eé]stamo|prestamo|cr[eé]dito|credito)\b""", RegexOption.IGNORE_CASE),
             Regex("""\b(pide tu|solicita tu|te prestamos|abre tu cuenta|invita y gana)\b""", RegexOption.IGNORE_CASE),
             Regex("""\b(participa en|participa por|conoce los beneficios)\b""", RegexOption.IGNORE_CASE)
         )
@@ -98,6 +103,7 @@ object PaymentParser {
         }
 
         // 3. Palabras clave afirmativas de cobro/ingreso recibido
+        // Solo se admite si confirma explícitamente un pago/transferencia recibida
         val incomingKeywords = listOf(
             "te llegó", "te llego", "te enviaron", "te envió", "te envio",
             "te ha enviado", "te han enviado", "te transfirió", "te transfirio",
@@ -110,19 +116,7 @@ object PaymentParser {
             "confirmación de pago", "confirmacion de pago"
         )
 
-        val hasIncomingKeyword = incomingKeywords.any { lower.contains(it) }
-
-        // Si contiene palabras afirmativas de cobro, es un ingreso verificado
-        if (hasIncomingKeyword) {
-            return true
-        }
-
-        // Si proviene de la app oficial de Yape y no es egreso ni publicidad, es un cobro recibido
-        if (isYapeApp) {
-            return true
-        }
-
-        return false
+        return incomingKeywords.any { lower.contains(it) }
     }
 
     private fun extractAmount(text: String, pkg: String): Double? {
